@@ -198,7 +198,7 @@ Todas las rutas normalizan mayúsculas, espacios y tildes, devuelven códigos HT
 
 ```bash
 # 1. Clonar el repositorio
-git clone <https://github.com/gunpowder578/PI_MLOps_Streaming>
+git clone <[https://github.com/gunpowder578/PI_MLOps_Streaming.git](https://github.com/gunpowder578/PI_MLOps_Streaming.git)>
 cd PI_MLOps_Streaming
 
 # 2. Crear y activar el entorno virtual
