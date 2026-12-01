@@ -5,9 +5,9 @@ Flujo completo de ingeniería de datos y despliegue en la nube sobre un catálog
 - **API desplegada:** https://pi-mlops-streaming.onrender.com
 - **Documentación interactiva (Swagger UI):** https://pi-mlops-streaming.onrender.com/docs
 
-> **Nota sobre el plan gratuito de Render:** tras ~15 minutos de inactividad, la instancia entra en suspensión. La primera consulta posterior puede demorar alrededor de 50 segundos en reactivar el servicio; las consultas siguientes responden en milisegundos.
 
 ---
+
 
 ## Tecnologías utilizadas
 
