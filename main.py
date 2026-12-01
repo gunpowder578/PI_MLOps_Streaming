@@ -37,8 +37,8 @@ def unir_lista_texto(valor) -> str:
     return ""
 
 
-# 2. CARGA DE DATOS Y MODELO TF-IDF AL INICIAR EL SERVIDOR
-# Busca el archivo tanto en la raíz como dentro de la carpeta datos/
+
+# 2. CARGA DE DATOS Y MODELO TF-IDF AL INICIAR EL SERVIDOR (UNA SOLA VEZ)
 RUTAS_POSIBLES = ["catalogo_procesado.parquet", "datos/catalogo_procesado.parquet"]
 ruta_parquet = next((r for r in RUTAS_POSIBLES if os.path.exists(r)), None)
 
@@ -72,17 +72,24 @@ MESES_VALIDOS = {
     "enero", "febrero", "marzo", "abril", "mayo", "junio",
     "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
 }
-DIAS_VALIDOS = {
-    "lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo",
+DIAS_BONITOS = {
+    "lunes": "lunes",
+    "martes": "martes",
+    "miercoles": "miércoles",
+    "jueves": "jueves",
+    "viernes": "viernes",
+    "sabado": "sábado",
+    "domingo": "domingo",
 }
 UMBRAL_VOTOS = 100
+
 
 
 # 3. ENDPOINTS DE LA API
 @app.get("/", tags=["Inicio"])
 def inicio():
     return {
-        "mensaje": "API de Catálogo de Streaming y Recomendación activa.",
+        "mensaje": "API de Catálogo de Streaming y Recomendación en funcionamiento.",
         "documentacion_interactiva": "/docs",
         "total_titulos_cargados": int(len(df)),
     }
@@ -94,33 +101,34 @@ def cantidad_filmaciones_mes(mes: str):
     if mes_norm not in MESES_VALIDOS:
         raise HTTPException(
             status_code=400,
-            detail=f"Mes inválido: '{mes}'. Ingresá un mes en español (ej: enero, febrero, septiembre).",
+            detail=f"Mes inválido: '{mes}'. Ingresá un mes en español (enero a diciembre).",
         )
 
     cantidad = int((df["mes_norm"] == mes_norm).sum())
     return {
+        "mensaje": f"{cantidad} cantidad de títulos fueron incorporados al catálogo en el mes de {mes_norm}.",
         "mes": mes_norm,
         "cantidad": cantidad,
-        "mensaje": f"{cantidad} títulos fueron incorporados en el mes de {mes_norm}.",
-        "nota": "Solo incluye títulos con fecha de incorporación cargada (Amazon Prime tiene 98.4% de fechas nulas).",
+        "nota": "Se calcula solo sobre registros con fecha de incorporación cargada (Amazon Prime tiene 98.4% de fechas nulas).",
     }
 
 
 @app.get("/cantidad_filmaciones_dia/{dia}", tags=["Consultas de catálogo"])
 def cantidad_filmaciones_dia(dia: str):
     dia_norm = normalizar_texto(dia)
-    if dia_norm not in DIAS_VALIDOS:
+    if dia_norm not in DIAS_BONITOS:
         raise HTTPException(
             status_code=400,
-            detail=f"Día inválido: '{dia}'. Ingresá un día en español (ej: lunes, miércoles, sábado).",
+            detail=f"Día inválido: '{dia}'. Ingresá un día de la semana en español (lunes a domingo).",
         )
 
+    dia_mostrar = DIAS_BONITOS[dia_norm]
     cantidad = int((df["dia_norm"] == dia_norm).sum())
     return {
-        "dia": dia_norm,
+        "mensaje": f"{cantidad} cantidad de títulos fueron incorporados al catálogo en los días {dia_mostrar}.",
+        "dia": dia_mostrar,
         "cantidad": cantidad,
-        "mensaje": f"{cantidad} títulos fueron incorporados en días {dia_norm}.",
-        "nota": "Solo incluye títulos con fecha de incorporación cargada (Amazon Prime tiene 98.4% de fechas nulas).",
+        "nota": "Se calcula solo sobre registros con fecha de incorporación cargada (Amazon Prime tiene 98.4% de fechas nulas).",
     }
 
 
@@ -137,15 +145,24 @@ def score_titulo(titulo: str):
 
     resultados = []
     for _, fila in coincidencias.iterrows():
+        nombre = str(fila["title"])
+        plat = str(fila["plataforma"])
+        anio = int(fila["release_year"])
+        promedio = round(float(fila["score_mean"]), 2)
         resultados.append({
-            "titulo": str(fila["title"]),
-            "plataforma": str(fila["plataforma"]),
+            "mensaje": f"El título {nombre} (plataforma {plat}) fue estrenado en el año {anio} con un score promedio de {promedio}.",
+            "titulo": nombre,
+            "plataforma": plat,
             "tipo": str(fila["type"]),
-            "anio_estreno": int(fila["release_year"]),
-            "score_promedio": round(float(fila["score_mean"]), 2),
+            "anio_estreno": anio,
+            "score_promedio": promedio,
         })
 
+    if len(resultados) == 1:
+        return resultados[0]
+
     return {
+        "mensaje": f"Se encontraron {len(resultados)} coincidencias para '{titulo}'.",
         "titulo_consultado": titulo,
         "coincidencias_encontradas": len(resultados),
         "resultados": resultados,
@@ -165,40 +182,39 @@ def votos_titulo(titulo: str):
 
     resultados = []
     for _, fila in coincidencias.iterrows():
-        votos = int(fila["score_count"])
-        anio = int(fila["release_year"])
         nombre = str(fila["title"])
         plat = str(fila["plataforma"])
+        anio = int(fila["release_year"])
+        votos = int(fila["score_count"])
 
         if votos >= UMBRAL_VOTOS:
+            promedio = round(float(fila["score_mean"]), 2)
             resultados.append({
+                "mensaje": (
+                    f"El título {nombre} fue estrenado en el año {anio}. "
+                    f"El mismo cuenta con un total de {votos} valoraciones, con un promedio de {promedio}."
+                ),
                 "titulo": nombre,
                 "plataforma": plat,
                 "anio_estreno": anio,
                 "cantidad_votos": votos,
-                "score_promedio": round(float(fila["score_mean"]), 2),
-                "cumple_umbral": True,
-                "mensaje": (
-                    f"'{nombre}' ({plat}, {anio}) cuenta con {votos} valoraciones "
-                    f"y un promedio de {round(float(fila['score_mean']), 2)}."
-                ),
+                "score_promedio": promedio,
             })
         else:
+            # Si no cumple el umbral mínimo, solo se informa la condición y no se devuelven valores
             resultados.append({
-                "titulo": nombre,
-                "plataforma": plat,
-                "anio_estreno": anio,
-                "cantidad_votos": votos,
-                "cumple_umbral": False,
                 "mensaje": (
-                    f"'{nombre}' ({plat}, {anio}) tiene {votos} valoraciones y no alcanza "
-                    f"el mínimo requerido de {UMBRAL_VOTOS} valoraciones."
-                ),
+                    f"El título '{nombre}' (plataforma {plat}, año {anio}) no cumple con el mínimo "
+                    f"requerido de {UMBRAL_VOTOS} valoraciones, por lo que no se devuelven valores."
+                )
             })
 
+    if len(resultados) == 1:
+        return resultados[0]
+
     return {
+        "mensaje": f"Se encontraron {len(resultados)} coincidencias para '{titulo}'.",
         "titulo_consultado": titulo,
-        "umbral_minimo": UMBRAL_VOTOS,
         "coincidencias_encontradas": len(resultados),
         "resultados": resultados,
     }
@@ -220,13 +236,11 @@ def get_actor(nombre_actor: str):
     plataformas = sorted(coincidencias["plataforma"].unique().tolist())
 
     return {
+        "mensaje": f"El actor {nombre_actor} ha participado en {cantidad} títulos, con un score promedio de {promedio} por título.",
         "actor": nombre_actor,
         "cantidad_titulos": cantidad,
         "score_promedio": promedio,
         "plataformas": plataformas,
-        "mensaje": (
-            f"{nombre_actor} participó en {cantidad} título(s) con un score promedio de {promedio}."
-        ),
         "nota": "Hulu posee 100% de valores nulos en 'cast', por lo que no aporta registros a esta consulta.",
     }
 
@@ -245,24 +259,29 @@ def get_director(nombre_director: str):
     promedio_general = round(float(coincidencias["score_mean"].mean()), 2)
     titulos = []
     for _, fila in coincidencias.sort_values("release_year", ascending=False).iterrows():
-        duracion = (
-            f"{int(fila['duration_int'])} {fila['duration_type']}"
-            if pd.notna(fila["duration_int"])
-            else None
-        )
+        if pd.notna(fila["duration_int"]):
+            dur_val = int(fila["duration_int"])
+            dur_tipo = str(fila["duration_type"])
+            if dur_val == 1 and dur_tipo == "temporadas":
+                dur_tipo = "temporada"
+            duracion = f"{dur_val} {dur_tipo}"
+        else:
+            duracion = None
+
         titulos.append({
             "titulo": str(fila["title"]),
+            "anio_estreno": int(fila["release_year"]),
             "plataforma": str(fila["plataforma"]),
             "tipo": str(fila["type"]),
-            "anio_estreno": int(fila["release_year"]),
             "duracion": duracion,
             "score_promedio": round(float(fila["score_mean"]), 2),
         })
 
     return {
+        "mensaje": f"El director {nombre_director} ha dirigido {len(titulos)} títulos, con un score promedio de {promedio_general}.",
         "director": nombre_director,
         "cantidad_titulos": len(titulos),
-        "score_promedio_general": promedio_general,
+        "score_promedio": promedio_general,
         "titulos": titulos,
         "nota": "Hulu posee 99.9% de valores nulos en 'director'.",
     }
@@ -294,6 +313,7 @@ def recomendacion(titulo: str):
             break
 
     return {
+        "mensaje": f"Recomendaciones basadas en contenido para '{df.at[posicion, 'title']}'.",
         "titulo_consultado": str(df.at[posicion, "title"]),
         "plataforma_referencia": str(df.at[posicion, "plataforma"]),
         "recomendaciones": recomendaciones,
