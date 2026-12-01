@@ -1,0 +1,19 @@
+# Entornos virtuales
+venv/
+.venv/
+env/
+
+# Temporales de Python y Jupyter
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Archivos de datos crudos o auxiliares pesados
+*.csv
+*.zip
+ratings_limpio.parquet
+
+# Editores y sistema operativo
+.vscode/
+.DS_Store
+Thumbs.db
